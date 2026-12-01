@@ -48,6 +48,18 @@ are installed by `scripts/install.py` into `~/.agents`, Codex, Claude,
 Gemini/Antigravity (including T3 Code Antigravity), and OpenCode skill directories on
 each machine. After editing the repo copy, re-run the installer on each machine.
 
+## Grok Bot bridge skill
+
+The maintained source is
+[skills/grokbot-bridge](skills/grokbot-bridge/SKILL.md). It provides
+cross-platform Python scripts (`scripts/send_to_grokbot.py` and
+`scripts/configure_grokbot_webhook.py`) so T3 Code agents on any fleet machine
+can send messages, reminders, tasks, or replies to Nosa's Grok Bot webhook while
+automatically attaching `$T3CODE_THREAD_ID` and `~/.t3/userdata/environment-id`
+for thread-aware replies back through T3 Code's `Grok Bot Inbox` webhook.
+Per-machine webhook credentials live outside the repo at
+`~/.t3/userdata/secrets/grokbot-webhook.json` (user-only permissions).
+
 Both Linux accounts already allow passwordless sudo. The skill preserves that
 policy and uses 1Password only when a password is needed. Its references point to
 the concealed password fields in **shitbook sudo passwd** and **ewaste sudo
