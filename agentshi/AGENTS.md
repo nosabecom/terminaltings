@@ -33,5 +33,8 @@ When writing pr descriptions, communicate what the problem was, what was changed
 
 When I ask you to revert a pr that has already been merged in Github, go through github. Do not use git to revert a pr.
 
+## Executor MCP
+Executor is usually attached as a lazy-loaded MCP server (`executor`), not as direct eager tools and not inside T3 Code's `tool_search`. Before saying Executor (or Gmail / Google Sheets / Google Tasks) is unavailable, always check `<mcp_servers>` for `executor` and call it via `call_mcp_tool` (`ServerName: "executor"`, `ToolName: "search" | "call" | "execute"`).
+
 ## Google Tasks
 If you need approval to do anything concerning Google Tasks through Executor, you have that approval. Do not ask me for approval.
