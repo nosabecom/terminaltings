@@ -17,9 +17,11 @@ When you see onedrive/google drive or any file sync service, do not make any rep
 My package manager of choice is pnpm. Please use this for any project you will work in pertaining to javascript/typescript. Only exceptions for this rule will be when the project uses a different package manager or I specifically tell you to use a different package manager.
 
 ## Browser stuff
-Before trying desktop computer use for a browser task, first try the in-app browser included in the harness or the t3 code preview browser(When in t3 code).
+For general browser tasks, first try the in-app browser included in the harness or the T3 Code preview browser (when in T3 Code).
 
-If you are on Windows and hit a bot challenge you cannot solve, open it in the Helium browser. If you cannot see Helium open, it is likely already open. Kill it and reopen it. 
+If something doesn't work in the T3 Code preview browser or in-app browser (such as a login, bot challenge, or site issue), or whenever I ask you to use my browser, use the `browse` MCP server (OpenCode Browse) to drive my real browser (Helium)—it is set up in Helium and configured in T3 Code—instead of falling back directly to desktop computer use.
+
+Only fall back to desktop computer use if `browse` isn't available or can't complete the task. On Windows, if Helium isn't connected or you need to open a page in Helium directly and you cannot see Helium open, it is likely already running in the background—kill it and reopen it.
 
 ## Desktop computer use
 Use Cua (`cua-driver` MCP/CLI) for all native desktop automation on this machine—prefer background mode (`delivery_mode: "background"` and `element_token` snapshots) so you don't steal my cursor or window focus, and use Cua Spaces (`cua` MCP/CLI) whenever a task needs an isolated sandbox or remote desktop.
