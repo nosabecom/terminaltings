@@ -60,6 +60,19 @@ for thread-aware replies back through T3 Code's `Grok Bot Inbox` webhook.
 Per-machine webhook credentials live outside the repo at
 `~/.t3/userdata/secrets/grokbot-webhook.json` (user-only permissions).
 
+## Dot bridge skill
+
+The maintained source is
+[skills/dot-bridge](skills/dot-bridge/SKILL.md). It mirrors `grokbot-bridge`
+with cross-platform Python scripts (`scripts/send_to_dot.py` and
+`scripts/configure_dot_webhook.py`) so T3 Code agents on any fleet machine can
+send events, messages, reminders, tasks, or replies to Nosa's Dot webhook while
+automatically attaching `$T3CODE_THREAD_ID` and `~/.t3/userdata/environment-id`
+so Dot can read or reply directly back into the originating thread via T3 Code
+MCP (`t3_thread_read` / `t3_thread_send`). Per-machine webhook credentials live
+outside the repo at `~/.t3/userdata/secrets/dot-webhook.json` (user-only
+permissions).
+
 Both Linux accounts already allow passwordless sudo. The skill preserves that
 policy and uses 1Password only when a password is needed. Its references point to
 the concealed password fields in **shitbook sudo passwd** and **ewaste sudo
