@@ -1,158 +1,270 @@
-# Godseye startup configuration
+# Windows Fleet Box Configuration Guide
 
-Configured on 2026-09-04 for `godseye` (Windows 11), account
-`godseye\nosa`, profile `C:\Users\nomok`.
+Standard setup guide for Windows machines in Nosa's fleet (such as `newera`
+and `godseye`, or any new Windows desktop/laptop joining the fleet).
 
-The aim is to leave the laptop plugged in with its lid closed while its remote
-services remain available. Store it with the vents clear and airflow around it.
+For Godseye's machine-specific startup inventory, Sunshine Tailnet web gateway,
+and rollback backup paths, see [GODSEYE.md](GODSEYE.md). For the Linux
+counterpart, see [configs/linux/README.md](../linux/README.md), and for the
+live SSH mesh inventory see [agentshi/FLEET.md](../../agentshi/FLEET.md).
 
-## Files
+---
 
-- `Set-AlwaysAwake.ps1`: elevated, reusable power-plan configuration. Exports a
-  backup before applying the no-sleep and lid-close settings below.
-- `Start-T3Code.ps1`: the headless NPX launcher used by the scheduled task.
-- `Install-T3CodeStartup.ps1`: installs that launcher and its boot/sign-in task
-  under the already-linked user's account.
-- `GodseyeWebProxy.go`: Go source for the Godseye-specific Sunshine proxy and
-  lowercase web entry links. Its executable runs in the existing dashboard task.
-- `README.md`: this inventory, operating instructions, and verification record.
+## 1. Base Host, Architecture & Storage Hygiene
 
-The T3 installer installs only T3's task; it does not install Tailscale, Sunshine,
-RustDesk, or the web gateway. Those components already exist on Godseye.
+### Standard conventions
+- **Never place Git repositories inside OneDrive, Google Drive, Dropbox, or any
+  cloud-sync folder.** Keep `terminaltings` and project repos in local paths
+  such as `C:\Users\<user>\codenshit\terminaltings`,
+  `C:\Users\<user>\source\terminaltings`, or `C:\codenshit\terminaltings`.
+- **Watch CPU architecture:** fleet Windows boxes span both **x64** (e.g.,
+  `godseye`, NVIDIA RTX 4060) and **ARM64** (e.g., `newera`). Use `winget` or
+  architecture-matched installers for Python, Node, PowerShell, and drivers.
+- **Secrets / keyring:** Windows Credential Manager (DPAPI) works out of the
+  box for Git Credential Manager, Python `keyring`, and CLI tools—unlike
+  headless Linux, no extra Secret Service daemon is needed.
 
-## Startup inventory
+---
 
-| Component | When it starts | State |
-| --- | --- | --- |
-| Tailscale | System boot, before sign-in | Automatic service; unattended mode enabled; existing recovery policy retained |
-| Sunshine | System boot | Automatic service; added restart recovery after 5, 15, then 60 seconds |
-| Sunshine web gateway | System boot | Existing `Godseye Sunshine Tailnet Proxy` task now runs `GodseyeWebProxy.exe`; retries after failure and starts when available |
-| T3 Code CLI + T3 Connect relay | System boot, with sign-in as a fallback trigger | `T3 Code Headless` task, 30-second boot delay, runs as `nosa` using S4U; no stored Windows password or desktop session required |
-| OpenSSH server | System boot | Already automatic, with restart recovery; login shell is PowerShell 7 |
-| RustDesk | System boot | Existing automatic service provides another remote-access option |
-| OneDrive, Google Drive, Steam, Raycast | User sign-in | Existing user startup entries retained; these do not provide pre-login services |
+## 2. Always-Awake & Headless Laptop Power Setup
 
-PSMux session restoration remains useful when opening terminal sessions. Do not
-automatically launch every development server or desktop app: configure an
-explicit startup entry for each project that actually needs to run unattended.
-
-## Web entry addresses
-
-- `https://godseye.tail3123d8.ts.net/sunshine` serves Sunshine's home page.
-- `https://godseye.tail3123d8.ts.net/t3` redirects to
-  `https://godseye.tail3123d8.ts.net:8443/`.
-- `/Sunshine` and `/T3` redirect to the lowercase entry addresses.
-
-The `/t3` address is an entry link, not a full subpath installation: the current
-T3 UI expects root-relative routes, assets, and API/WebSocket endpoints. A separate
-HTTPS origin avoids collisions with Sunshine, which also uses root-relative
-URLs. Sunshine navigation may use its existing root URLs, such as `/apps`.
-
-Both listeners remain loopback-only, behind persistent **tailnet-only** Tailscale
-Serve routes. No public Funnel was enabled:
-
-```text
-HTTPS 443  -> http://127.0.0.1:47991 -> https://127.0.0.1:47990 (Sunshine)
-HTTPS 8443 -> http://127.0.0.1:3773  (T3 Code)
-```
-
-## T3 startup
-
-The saved setup uses `npx --yes t3@nightly connect` to authorize and link the
-environment. This is an interactive setup command, not a background daemon.
-`Start-T3Code.ps1` verifies the saved link with `connect status`, then runs:
+For any Windows laptop or always-on host that stays reachable with the lid
+closed (like `godseye`), run [Set-AlwaysAwake.ps1](Set-AlwaysAwake.ps1) in an
+**elevated** PowerShell window:
 
 ```powershell
-npx --yes --prefer-offline t3@nightly serve --host 127.0.0.1 --port 3773
+powershell.exe -ExecutionPolicy Bypass -File .\configs\windows\Set-AlwaysAwake.ps1
 ```
 
-The existing T3 Connect relay reconnects automatically. `--prefer-offline` lets
-NPX reuse its cached nightly when available; rebooting is not an update check.
-To deliberately fetch the current nightly, run these commands as the linked
-user on Godseye. This briefly interrupts T3 connections:
+What it configures on both AC and battery for the active power plan:
+- Exports a `.pow` backup first under
+  `C:\ProgramData\TerminalThings\PowerBackups`.
+- Disables automatic sleep, hibernation, hybrid sleep, and the hidden
+  unattended sleep timeout.
+- Sets lid-close action to **do nothing**.
+
+> Keep unattended laptops plugged in with clear vents and airflow. If you
+> switch Windows power plans later, re-run `Set-AlwaysAwake.ps1` on the new
+> plan.
+
+---
+
+## 3. Tailscale & OpenSSH Server Mesh
+
+### Tailscale
+1. Install Tailscale (`winget install Tailscale.Tailscale`) and confirm the
+   `Tailscale` service is set to **Automatic** with **unattended mode**
+   enabled so it reconnects at boot before desktop sign-in.
+2. **Tailscale Serve convention:** bind local services (like T3 Code or a
+   Sunshine gateway) to `127.0.0.1` and expose them inside the tailnet via
+   persistent `tailscale serve` routes. Leave Funnel off unless a service is
+   explicitly meant to be public.
+
+### OpenSSH Server, `ssh-agent` & fleet mesh
+1. Install Windows OpenSSH Server and set both `sshd` and `ssh-agent` to
+   **Automatic** startup with restart recovery.
+2. Set **PowerShell 7 (`pwsh.exe`)** as the default OpenSSH shell:
+   ```powershell
+   New-ItemProperty -Path 'HKLM:\SOFTWARE\OpenSSH' -Name DefaultShell `
+     -Value 'C:\Program Files\PowerShell\7\pwsh.exe' -PropertyType String -Force
+   ```
+   *(Adjust the path if `pwsh.exe` is installed per-user, e.g. under
+   `AppData\Local\Programs\PowerShell\current\pwsh.exe`.)*
+3. **Authorized keys for Administrator accounts:** Windows OpenSSH reads
+   `C:\ProgramData\ssh\administrators_authorized_keys` (not
+   `~/.ssh/authorized_keys`) for accounts in the local `Administrators` group.
+   Its ACL **must** allow only `SYSTEM` and `Administrators` (no inheritance or
+   other principals).
+4. **Join `NOSA SSH MESH`:**
+   - Generate or load a dedicated `ed25519` keypair for the host, back up the
+     private key in the 1Password **Private** vault (never commit private keys),
+     and add encrypted keys to the Windows `ssh-agent` if needed.
+   - Register the host's public key, Tailscale IP, host key, and vault item ID
+     in [configs/ssh/fleet.json](../ssh/fleet.json), update
+     [configs/ssh/authorized_keys](../ssh/authorized_keys) and
+     [configs/ssh/known_hosts](../ssh/known_hosts), and merge the
+     `BEGIN NOSA SSH MESH` / `END NOSA SSH MESH` block into `~/.ssh/config`.
+
+---
+
+## 4. 1Password Desktop & Windows Session-0 Caveat
+
+- Install **1Password** desktop and the **1Password CLI**
+  (`winget install AgileBits.1Password.CLI`) and enable CLI integration in
+  1Password desktop settings.
+- **Newera** is the fleet's primary verified 1Password desktop access point.
+- **Session-0 caveat:** headless T3 Code tasks and background services run in
+  Windows **Session 0**, while the 1Password desktop app runs in interactive
+  **Session 1**. Even when 1Password is unlocked, background processes cannot
+  always talk directly to it—which is why the `sudo-access-1password` skill
+  includes `Invoke-DesktopSudo.ps1` on Newera to run a temporary interactive
+  task when a Linux host ever needs a sudo password.
+
+---
+
+## 5. Headless T3 Code Startup
+
+### Preferred: native T3 Code boot service
+1. Install T3 Code (`t3`) and link the host once interactively:
+   ```powershell
+   t3 connect
+   ```
+2. Install T3 Code's native headless Windows scheduled task:
+   ```powershell
+   t3 service install
+   ```
+   This registers a headless scheduled task (for example, `t3code-godseye-nosa`
+   running `conhost.exe --headless ... t3.exe __service-launcher` with logs in
+   `~/.t3/userdata/logs/boot-service.log`) that brings T3 Code back on boot
+   without requiring an interactive terminal window.
+3. Expose T3 Code privately on the tailnet via `tailscale serve` (see
+   [GODSEYE.md](GODSEYE.md) for an example HTTPS port 8443 setup when port 443
+   is shared with Sunshine).
+
+### Fallback / NPX launcher scripts
+If a host needs the older NPX nightly scheduled-task wrapper instead of native
+`t3 service install`, use [Start-T3Code.ps1](Start-T3Code.ps1) and
+[Install-T3CodeStartup.ps1](Install-T3CodeStartup.ps1) (run elevated as the
+linked user; uses S4U, waits for Tailscale, and locks down `~/.t3/startup`
+logs).
+
+---
+
+## 6. Desktop Streaming & Automation Stack (Windows)
+
+Because Windows fleet hosts have a real desktop (and often a discrete GPU),
+configure the desktop/streaming layer alongside CLI tooling:
+
+- **Sunshine (remote desktop & game/GPU streaming):**
+  - Install Sunshine (`SunshineService`), set it to **Automatic** boot with
+    restart recovery (5 s / 15 s / 60 s).
+  - For headless/lid-closed streaming, Windows must still expose an active
+    display—use an **HDMI/DisplayPort dummy plug** or a virtual display driver
+    if streaming with the physical screen off.
+  - Expose Sunshine's web UI only over Tailscale Serve (never open it to the
+    public internet); see [GodseyeWebProxy.go](GodseyeWebProxy.go) and
+    [GODSEYE.md](GODSEYE.md) for Godseye's `/sunshine` gateway pattern.
+- **RustDesk (optional backup remote desktop):**
+  - Set `RustDesk` to **Automatic** boot as a secondary remote-access fallback.
+- **Browser automation (`Helium` + OpenCode Browse):**
+  - Install **Helium** with the OpenCode Browse extension configured for the
+    `browse` MCP server in T3 Code.
+  - *Windows quirk:* if Helium isn't visible or refuses to connect, it is often
+    already running in the background—kill the background Helium process and
+    reopen it.
+- **Native desktop automation (`Cua` / `cua-driver`):**
+  - Install/configure `cua-driver` for native desktop control (prefer
+    `delivery_mode: "background"` so automation doesn't steal cursor or window
+    focus).
+- **GPU hosts (e.g., Godseye RTX 4060):**
+  - Keep NVIDIA drivers current and verify CUDA/GPU visibility with
+    `nvidia-smi`.
+
+---
+
+## 7. Terminal Setup, Dev Tooling & AI Agents
+
+### Terminal & shell stack
+Install the standard Windows terminal suite:
+- **PowerShell 7 (`pwsh`)** + **Windows Terminal**
+- **PSMux** (`winget install marlocarlo.psmux`, configured by
+  [configs/.psmux.conf](../.psmux.conf))
+- **Oh My Posh** (theme at [configs/terminal.omp.json](../terminal.omp.json))
+- **PowerToys** (for `Microsoft.WinGet.CommandNotFound`)
+- **Scoop** — install `btop4win` via Scoop (the shared profile aliases
+  `btop4win` to `btop.exe` to avoid WinGet's broken theme/config path handling)
+- **CLI utilities:** `git`, `gh` (GitHub CLI), `ripgrep` (`rg`), `jq`
+
+The shared PowerShell profile at
+[configs/powershell/profile.ps1](../powershell/profile.ps1) automatically:
+1. Refreshes both `Machine` and `User` `PATH` variables so long-running SSH and
+   PSMux panes pick up newly installed tools.
+2. Loads `Microsoft.WinGet.CommandNotFound` and `PSReadLine` ListView
+   predictions.
+3. Initializes Oh My Posh with `configs/terminal.omp.json`.
+4. Sources optional per-machine untracked settings from
+   `~/.config/terminal/powershell/local.ps1`.
+
+### Package managers & language runtimes
+- **`winget`** (default Windows app installer) + **Scoop** (for `btop4win` and
+  portable CLI tools).
+- **Node.js + `pnpm`:** install Node via **`nvm4w`** (`C:\nvm4w\nodejs`) and
+  enable **`pnpm`** (fleet default JS/TS package manager).
+- **Python 3 + `uv`:** install Python 3 and **`uv`** for fast isolated Python
+  environments and scripts.
+
+### AI agent stack
+Install the fleet AI agent CLIs and providers **before** (or before re-running)
+`scripts/install.py` so every agent picks up the shared `AGENTS.md` and skills:
+- **T3 Code** (`t3` + native boot task)
+- **Antigravity** (`agy` CLI + T3 Code Antigravity provider)
+- **Claude Code** (`claude`)
+- **Codex CLI** (`codex`)
+- **OpenCode** (`opencode`)
+- **Gemini CLI** (`gemini`, if used standalone alongside Antigravity)
+
+---
+
+## 8. `terminaltings` Bootstrap & Per-Machine Secrets
+
+1. Clone `terminaltings` outside OneDrive/sync folders and run the installer
+   (re-run it after every `git pull`):
+   ```powershell
+   python scripts/install.py
+   ```
+   This backs up replaced files under `~/.terminaltings-backups/<timestamp>`,
+   writes `~/.agents/deployments/terminaltings.json`, and installs:
+   - Global `AGENTS.md` / `CLAUDE.md` and shared skills (`sudo-access-1password`,
+     `grokbot-bridge`) across `~/.agents`, `~/.codex`, `~/.claude`, `~/.gemini`,
+     `~/.config/opencode`, and every `~/.t3/userdata/providers/antigravity/*`
+     home.
+   - Global Git defaults (`~/.gitconfig` `[include]`, preserving local
+     credentials and signing keys).
+   - `~/.psmux.conf` and small OneDrive-safe PowerShell profile loaders in
+     `Documents\PowerShell` and `Documents\WindowsPowerShell` that locate the
+     checkout under `$HOME`.
+   *(Note: `install.py` does not prune skills that were later deleted from the
+   repo; remove obsolete skill folders manually if a skill is retired.)*
+2. **Per-machine secrets (stay outside Git):**
+   - `grokbot-bridge`: configure `~/.t3/userdata/secrets/grokbot-webhook.json`
+     (user-only ACL) using `configure_grokbot_webhook.py` from the
+     `grokbot-bridge` skill.
+   - Sign in to `gh auth login`, agent CLIs, and 1Password desktop.
+
+---
+
+## 9. New-Box Verification Checklist & Machine Records
+
+Run these checks in PowerShell 7 on the new host (and test `ssh <newhost>` from
+another fleet box):
 
 ```powershell
-Stop-ScheduledTask -TaskName 'T3 Code Headless'
-try {
-    npx --yes --prefer-online t3@nightly --version
-    if ($LASTEXITCODE -ne 0) { throw 'T3 update failed; inspect the NPX output.' }
-} finally {
-    Start-ScheduledTask -TaskName 'T3 Code Headless'
-}
+# 1. Core services
+Get-Service sshd, ssh-agent, Tailscale, SunshineService, RustDesk -ErrorAction SilentlyContinue |
+  Select-Object Name, Status, StartType | Format-Table -AutoSize
+
+# 2. T3 Code scheduled task & Tailscale Serve
+Get-ScheduledTask | Where-Object { $_.TaskName -match 't3|T3|Godseye|Sunshine' } |
+  Select-Object TaskName, State | Format-Table -AutoSize
+tailscale status --self
+tailscale serve status
+
+# 3. Core dev tools, terminal tools, and AI agent CLIs
+Get-Command pwsh, git, gh, node, pnpm, python, uv, oh-my-posh, psmux, rg, op, t3, claude, codex, opencode, agy -ErrorAction SilentlyContinue |
+  Select-Object Name, Source | Format-Table -AutoSize
+
+# 4. Shared Git defaults & terminaltings deployment manifest
+git config --global --includes init.defaultBranch
+Get-Content -LiteralPath (Join-Path $HOME '.agents\deployments\terminaltings.json')
 ```
 
-The restart is attempted even if the download fails, so the wrapper can try its
-cached build. There is no scheduled updater. Existing `.t3` data and Connect
-authorization remain in place.
+### Files in `configs/windows/`
 
-The wrapper restores the registered machine/user PATH (including Node, Git and
-provider CLIs), waits for Tailscale, and exits with failure if T3 stops. Task
-Scheduler retries after one minute, with no execution time limit or duplicate
-task instances. It runs without elevation as the existing user so it retains
-the same `.t3` environment and account identity.
-
-To install, copy both PowerShell files together to the host and run
-`Install-T3CodeStartup.ps1` elevated as the already-linked user. The default Node
-installation is `C:\nvm4w\nodejs`; override `-NpxPath` for another machine.
-
-The installed launcher and private logs are under
-`C:\Users\nomok\.t3\startup`. This directory's ACL permits only the user,
-SYSTEM, and administrators, because server logs can contain pairing details.
-
-```powershell
-Get-ScheduledTask -TaskName 'T3 Code Headless'
-Get-ScheduledTaskInfo -TaskName 'T3 Code Headless'
-Start-ScheduledTask -TaskName 'T3 Code Headless'
-# To deliberately stop it and prevent a later boot/sign-in from starting it:
-Disable-ScheduledTask -TaskName 'T3 Code Headless'
-Stop-ScheduledTask -TaskName 'T3 Code Headless'
-```
-
-T3's built-in `service install` supports Linux/macOS in the installed nightly,
-so Windows uses this scheduled task. S4U does not supply Windows network-login
-credentials; token-based T3 relay access was verified from the background task.
-
-## Power and monitor behavior
-
-To reapply the configuration, run `Set-AlwaysAwake.ps1` elevated on the intended
-host. It configures the active power plan and saves a `.pow` backup under
-`C:\ProgramData\TerminalThings\PowerBackups`. Switching to a different power
-plan later requires applying the settings to that plan too.
-
-The active High performance plan now has these settings on both AC and DC:
-
-- Automatic sleep: never.
-- Automatic hibernation: never.
-- Hidden unattended sleep timeout: never (previously two minutes).
-- Hybrid sleep: off.
-- Closing the lid: do nothing.
-
-Display power settings and critical-power protection were retained. These
-settings prevent automatic sleep, not explicit shutdown or loss of power.
-
-Sunshine's service/dashboard can remain running with the physical monitor off.
-Streaming also needs a display that Windows continues to expose. Godseye has
-Intel UHD + NVIDIA RTX 4060 Laptop graphics and only an integrated physical
-monitor; no virtual display was found. A virtual display driver or HDMI dummy
-plug is the next option for reliable screen-off streaming. No display driver
-was installed and monitor-off streaming was not tested during this change.
-
-References: [Sunshine capture requirements](https://docs.lizardbyte.dev/projects/sunshine/latest/md_docs_2getting__started.html),
-[Windows virtual display driver](https://github.com/VirtualDrivers/Virtual-Display-Driver),
-[Tailscale unattended mode](https://tailscale.com/docs/how-to/run-unattended),
-[persistent Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve),
-[T3 remote access](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md).
-
-## Verification and rollback
-
-Verified the T3 process runs as `nosa` in Windows session 0, listens only on
-loopback, establishes T3 Connect relay tunnels, and survives the SSH command
-ending. The HTTPS T3 page and its application JavaScript return HTTP 200.
-`/sunshine` returns Sunshine's HTTP 401 Basic-auth challenge when unauthenticated,
-instead of the previous HTTP 404. Actual authenticated UI navigation and a full
-machine reboot were not performed.
-
-The old power scheme, dashboard task XML, and Tailscale Serve configuration are
-saved remotely in `C:\ProgramData\Godseye\StartupBackup-20260904-182917`.
-The original `C:\ProgramData\Godseye\SunshineTailnetProxy.exe` was retained.
-The replacement gateway is installed under `C:\ProgramData\Godseye\Startup`.
+| File | Purpose |
+| --- | --- |
+| [README.md](README.md) | This general Windows fleet box configuration guide. |
+| [GODSEYE.md](GODSEYE.md) | Godseye's full startup inventory, Sunshine/T3 Tailscale routes, T3 update steps, and rollback backup locations. |
+| [Set-AlwaysAwake.ps1](Set-AlwaysAwake.ps1) | Elevated reusable power-plan script (backs up active `.pow`, disables sleep/hibernation/unattended sleep, lid-close = do nothing). |
+| [Start-T3Code.ps1](Start-T3Code.ps1) | Fallback headless NPX T3 Code launcher wrapper. |
+| [Install-T3CodeStartup.ps1](Install-T3CodeStartup.ps1) | Fallback elevated installer for the S4U T3 Code scheduled task. |
+| [GodseyeWebProxy.go](GodseyeWebProxy.go) | Loopback Tailscale web gateway for Godseye (`/sunshine` proxy and `/t3` redirect). |

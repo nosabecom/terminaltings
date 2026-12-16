@@ -10,6 +10,11 @@ The aliases select these destination accounts:
 - Godseye: `nosa`, with profile `C:/Users/nomok`.
 - Shitbook and Ewaste: `nosa`, with home `/home/nosa`.
 
+For step-by-step host provisioning guides, see
+[Linux fleet box guide](../configs/linux/README.md) and
+[Windows fleet box guide](../configs/windows/README.md) (plus
+[Godseye startup inventory](../configs/windows/GODSEYE.md)).
+
 ## SSH configuration and keys
 
 [configs/ssh](../configs/ssh) contains the public fleet inventory, client config
@@ -48,31 +53,6 @@ are installed by `scripts/install.py` into `~/.agents`, Codex, Claude,
 Gemini/Antigravity (including T3 Code Antigravity), and OpenCode skill directories on
 each machine. After editing the repo copy, re-run the installer on each machine.
 
-## Grok Bot bridge skill
-
-The maintained source is
-[skills/grokbot-bridge](skills/grokbot-bridge/SKILL.md). It provides
-cross-platform Python scripts (`scripts/send_to_grokbot.py` and
-`scripts/configure_grokbot_webhook.py`) so T3 Code agents on any fleet machine
-can send messages, reminders, tasks, or replies to Nosa's Grok Bot webhook while
-automatically attaching `$T3CODE_THREAD_ID` and `~/.t3/userdata/environment-id`
-for thread-aware replies back through T3 Code's `Grok Bot Inbox` webhook.
-Per-machine webhook credentials live outside the repo at
-`~/.t3/userdata/secrets/grokbot-webhook.json` (user-only permissions).
-
-## Dot bridge skill
-
-The maintained source is
-[skills/dot-bridge](skills/dot-bridge/SKILL.md). It mirrors `grokbot-bridge`
-with cross-platform Python scripts (`scripts/send_to_dot.py` and
-`scripts/configure_dot_webhook.py`) so T3 Code agents on any fleet machine can
-send events, messages, reminders, tasks, or replies to Nosa's Dot webhook while
-automatically attaching `$T3CODE_THREAD_ID` and `~/.t3/userdata/environment-id`
-so Dot can read or reply directly back into the originating thread via T3 Code
-MCP (`t3_thread_read` / `t3_thread_send`). Per-machine webhook credentials live
-outside the repo at `~/.t3/userdata/secrets/dot-webhook.json` (user-only
-permissions).
-
 Both Linux accounts already allow passwordless sudo. The skill preserves that
 policy and uses 1Password only when a password is needed. Its references point to
 the concealed password fields in **shitbook sudo passwd** and **ewaste sudo
@@ -89,6 +69,18 @@ all four installed copies matched the source hashes; live sudo commands returned
 `root` on both Linux hosts; and the Newera desktop bridge retrieved both configured
 password fields without displaying them. Because passwordless sudo is enabled,
 the field checks do not establish whether those passwords authenticate.
+
+## Grok Bot bridge skill
+
+The maintained source is
+[skills/grokbot-bridge](skills/grokbot-bridge/SKILL.md). It provides
+cross-platform Python scripts (`scripts/send_to_grokbot.py` and
+`scripts/configure_grokbot_webhook.py`) so T3 Code agents on any fleet machine
+can send messages, reminders, tasks, or replies to Nosa's Grok Bot webhook while
+automatically attaching `$T3CODE_THREAD_ID` and `~/.t3/userdata/environment-id`
+for thread-aware replies back through T3 Code's `Grok Bot Inbox` webhook.
+Per-machine webhook credentials live outside the repo at
+`~/.t3/userdata/secrets/grokbot-webhook.json` (user-only permissions).
 
 ## Recovery and reuse
 
