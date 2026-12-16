@@ -20,7 +20,7 @@ terminal settings for that operating system. It backs up replaced files under
   `gnome-keyring`, systemd user services, T3 Code, AI agents, and terminal setup).
 - [Windows fleet box guide](configs/windows/README.md) covers configuring Windows hosts
   (non-OneDrive storage hygiene, always-awake power, Tailscale & OpenSSH, 1Password
-  Session-0 caveat, headless T3 Code, Sunshine/desktop streaming, AI agents, and terminal setup).
+  Session-0 caveat, headless T3 Code, Apollo virtual-display streaming, AI agents, and terminal setup).
 
 ## VS Code: Earth
 
@@ -40,7 +40,7 @@ setup and Godseye's machine-specific inventory ([`GODSEYE.md`](configs/windows/G
 
 | File | Purpose |
 | --- | --- |
-| [`Windows fleet guide`](configs/windows/README.md) | General Windows fleet box setup guide (power, SSH/Tailscale, T3 Code, Sunshine, AI agents, and terminal stack). |
+| [`Windows fleet guide`](configs/windows/README.md) | General Windows fleet box setup guide (power, SSH/Tailscale, T3 Code, Apollo, AI agents, and terminal stack). |
 | [`Godseye inventory`](configs/windows/GODSEYE.md) | Full Godseye startup inventory, installed paths, Tailscale routes, T3 update instructions, checks, and backup locations. |
 | [`Set-AlwaysAwake.ps1`](configs/windows/Set-AlwaysAwake.ps1) | Backs up the active Windows power plan, disables automatic sleep/hibernation and the unattended sleep timer, and makes closing the lid do nothing on AC and battery. Run elevated on the intended host. |
 | [`Start-T3Code.ps1`](configs/windows/Start-T3Code.ps1) | Runs the NPX T3 nightly server headlessly using the existing user's T3 Connect link, waits for Tailscale, and writes private startup logs. |

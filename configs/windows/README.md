@@ -55,8 +55,8 @@ What it configures on both AC and battery for the active power plan:
 1. Install Tailscale (`winget install Tailscale.Tailscale`) and confirm the
    `Tailscale` service is set to **Automatic** with **unattended mode**
    enabled so it reconnects at boot before desktop sign-in.
-2. **Tailscale Serve convention:** bind local services (like T3 Code or a
-   Sunshine gateway) to `127.0.0.1` and expose them inside the tailnet via
+2. **Tailscale Serve convention:** bind local services (like T3 Code or an
+   Apollo web gateway) to `127.0.0.1` and expose them inside the tailnet via
    persistent `tailscale serve` routes. Leave Funnel off unless a service is
    explicitly meant to be public.
 
@@ -119,7 +119,7 @@ What it configures on both AC and battery for the active power plan:
    without requiring an interactive terminal window.
 3. Expose T3 Code privately on the tailnet via `tailscale serve` (see
    [GODSEYE.md](GODSEYE.md) for an example HTTPS port 8443 setup when port 443
-   is shared with Sunshine).
+   is shared with a streaming web gateway).
 
 ### Fallback / NPX launcher scripts
 If a host needs the older NPX nightly scheduled-task wrapper instead of native
@@ -135,15 +135,17 @@ logs).
 Because Windows fleet hosts have a real desktop (and often a discrete GPU),
 configure the desktop/streaming layer alongside CLI tooling:
 
-- **Sunshine (remote desktop & game/GPU streaming):**
-  - Install Sunshine (`SunshineService`), set it to **Automatic** boot with
-    restart recovery (5 s / 15 s / 60 s).
-  - For headless/lid-closed streaming, Windows must still expose an active
-    display—use an **HDMI/DisplayPort dummy plug** or a virtual display driver
-    if streaming with the physical screen off.
-  - Expose Sunshine's web UI only over Tailscale Serve (never open it to the
-    public internet); see [GodseyeWebProxy.go](GodseyeWebProxy.go) and
-    [GODSEYE.md](GODSEYE.md) for Godseye's `/sunshine` gateway pattern.
+- **Apollo (remote desktop & game/GPU streaming with built-in virtual displays):**
+  - Use **Apollo** (instead of upstream Sunshine) on Windows fleet boxes: it
+    includes a built-in virtual display driver so lid-closed / screen-off
+    streaming works natively without a separate virtual display driver or HDMI
+    dummy plug.
+  - Set its Windows service to **Automatic** boot with restart recovery
+    (5 s / 15 s / 60 s).
+  - Expose its web UI only over Tailscale Serve (never open it to the public
+    internet); see [GodseyeWebProxy.go](GodseyeWebProxy.go) and
+    [GODSEYE.md](GODSEYE.md) for Godseye's earlier Sunshine `/sunshine` gateway
+    pattern.
 - **RustDesk (optional backup remote desktop):**
   - Set `RustDesk` to **Automatic** boot as a secondary remote-access fallback.
 - **Browser automation (`Helium` + OpenCode Browse):**
@@ -240,11 +242,11 @@ another fleet box):
 
 ```powershell
 # 1. Core services
-Get-Service sshd, ssh-agent, Tailscale, SunshineService, RustDesk -ErrorAction SilentlyContinue |
+Get-Service sshd, ssh-agent, Tailscale, *Apollo*, *Sunshine*, RustDesk -ErrorAction SilentlyContinue |
   Select-Object Name, Status, StartType | Format-Table -AutoSize
 
 # 2. T3 Code scheduled task & Tailscale Serve
-Get-ScheduledTask | Where-Object { $_.TaskName -match 't3|T3|Godseye|Sunshine' } |
+Get-ScheduledTask | Where-Object { $_.TaskName -match 't3|T3|Godseye|Apollo|Sunshine' } |
   Select-Object TaskName, State | Format-Table -AutoSize
 tailscale status --self
 tailscale serve status
