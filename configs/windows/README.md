@@ -146,8 +146,13 @@ configure the desktop/streaming layer alongside CLI tooling:
     internet); see [GodseyeWebProxy.go](GodseyeWebProxy.go) and
     [GODSEYE.md](GODSEYE.md) for Godseye's earlier Sunshine `/sunshine` gateway
     pattern.
-- **RustDesk (optional backup remote desktop):**
-  - Set `RustDesk` to **Automatic** boot as a secondary remote-access fallback.
+- **RustDesk (standard unattended remote desktop):**
+  - Install RustDesk (`C:\Program Files\RustDesk\rustdesk.exe`) and confirm the
+    `RustDesk` (`RustDesk Service`) Windows service is **Running** and set to
+    **Automatic** boot so it is reachable even before desktop sign-in.
+  - Configure unattended access (permanent password + direct IP access over
+    Tailscale where desired) and store the RustDesk ID/password in 1Password
+    outside Git.
 - **Browser automation (`Helium` + OpenCode Browse):**
   - Install **Helium** with the OpenCode Browse extension configured for the
     `browse` MCP server in T3 Code.
